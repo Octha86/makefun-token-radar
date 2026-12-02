@@ -118,4 +118,23 @@ ol.plan li::marker{color:var(--mint); font-weight:700}
 .live-card p{color:var(--muted); font-size:12.5px; margin-top:3px; font-variant-numeric:tabular-nums}
 footer{margin-top:22px; color:var(--faint); font-size:12.5px; display:grid; gap:5px}
 /* Focus deep link (#select=<slug>): board and detail only, for sharing one protocol. */
-body.focus .method, body.focus .controls{display:none}
+body.focus .method, body.focus .controls, body.focus .integrity{display:none}
+
+/* Integrity strip + ledger lanes + verdict badges (v2). */
+.integrity{display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--panel);
+  border:1px solid var(--line); border-radius:var(--radius); padding:11px 14px; margin-bottom:16px}
+.integrity-label{color:var(--amber); font-size:11.5px; text-transform:uppercase; letter-spacing:1px; font-weight:700}
+.check-pill{font-size:12.5px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:3px 10px}
+.check-pill b{color:var(--text); font-variant-numeric:tabular-nums}
+.check-pill.ok{border-color:var(--mint-dim); color:var(--mint)}
+.check-pill.bad{border-color:#6e2a2a; color:var(--red)}
+.lane-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:10px}
+.lane-card{background:#0a1524; border:1px solid var(--line); border-radius:11px; padding:13px 15px}
+.lane-card b{display:block; font-size:24px; color:var(--mint); font-variant-numeric:tabular-nums}
+.lane-card span{font-weight:650; font-size:13.5px}
+.lane-card p{color:var(--muted); font-size:12.5px; margin-top:3px}
+.verdict{display:inline-block; font-size:10.5px; font-weight:750; letter-spacing:.6px; text-transform:uppercase;
+  border-radius:999px; padding:2px 9px}
+.verdict.farm{color:#0a1a1c; background:var(--mint)}
+.verdict.watch{color:var(--amber); border:1px solid #5a431f}
+.verdict.skip{color:var(--faint); border:1px solid var(--line)}

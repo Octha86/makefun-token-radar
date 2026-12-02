@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Launch Radar — pre-token protocols, peer-priced</title>
+<title>Launch Radar — fitted launch value × token odds</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -12,23 +12,24 @@
     <div class="scope" aria-hidden="true"><span class="sweep"></span><span class="blip b1"></span><span class="blip b2"></span><span class="blip b3"></span></div>
     <div>
       <h1>Launch Radar</h1>
-      <p class="tagline">Protocols that record no token yet, priced by their token-bearing peers — and how to farm each one.</p>
+      <p class="tagline">Protocols that record no token yet, priced by a fitted launch model × fitted token odds — and how to farm each one.</p>
     </div>
   </div>
   <div class="stats" id="stats"></div>
 </header>
 
+<section class="integrity" id="integrity" aria-label="Integrity checks"></section>
+
 <section class="method" id="method">
   <h2>How the price is made <span class="modeltag" id="modeltag"></span></h2>
   <div class="formula">
-    <span>implied value</span><b>=</b><span>TVL</span><b>×</b><span>peer multiple</span><b>×</b>
-    <span>scale</span><b>×</b><span>momentum</span><b>×</b><span>longevity</span><b>×</b><span>reach</span>
+    <span>implied value</span><b>=</b><span>fitted launch value</span><b>×</b><span>fitted token odds</span>
   </div>
   <div class="method-grid">
-    <p><strong>Peer multiple.</strong> For each category we take the median market-cap ÷ TVL of protocols whose token already trades in this snapshot, shrunk toward the global median when a category has few peers. A pre-token lending market is priced like lending markets the market can already see — no name is hardcoded.</p>
-    <p><strong>Scale &amp; momentum.</strong> Giants are worth a little less per TVL dollar (diminishing returns), and a hot 7-day TVL week tilts the price up through a tanh curve, so one vertical week cannot hijack the board. Unreported growth is neutral and flagged in the detail view.</p>
-    <p><strong>Longevity &amp; reach.</strong> Running for years without a token is evidence, so age lifts the price along a saturating curve; each extra chain adds a small reach premium. Conviction (0–100) is a separate evidence score: size, growth, staying power, reach and watchlist membership.</p>
-    <p><strong>What is ranked.</strong> Every credible pre-token protocol in the snapshot — all 40 watchlist names plus 158 beyond it, most below the $50M floor. Wrappers, staking products, bridges and exchanges are excluded; token-bearing protocols sit in their own comparator strip below, never mixed into the ranking. Implied value is this radar's claim, not a promise that a token will launch.</p>
+    <p><strong>Launch value.</strong> A ridge log-log regression of market cap on TVL, fit at runtime on the snapshot's credible token-bearing protocols, plus a shrunk category offset, a tanh 7-day growth term and a log-age term. It predicts a median launch value, not a best case — most tokens in this snapshot are small, and the model says so.</p>
+    <p><strong>Token odds.</strong> A ridge logistic model for recording a token at all, fit on every credible protocol: log TVL, shrunk category base rate, log age and growth. Cross-sectional odds — the fitted share of comparable protocols that record a token — not a promise or a launch date.</p>
+    <p><strong>Terms had to earn their place.</strong> Deterministic 5-fold held-out validation on this snapshot: <span id="validation"></span> A chains term was tested in both models and dropped because it made held-out error worse.</p>
+    <p><strong>What is ranked.</strong> Every credible pre-token protocol — all 40 watchlist names plus 158 beyond it. The ledger below accounts for all 758 snapshot protocols in lanes; token-bearing protocols are comparators, never mixed into the ranking. Each row carries a farm / watch / skip verdict from plan cost, time and break-even share.</p>
   </div>
 </section>
 
@@ -51,6 +52,14 @@
       <option value="1000000000">$1B+</option>
     </select>
   </label>
+  <label>Verdict
+    <select id="verdict">
+      <option value="">All verdicts</option>
+      <option value="farm">Farm</option>
+      <option value="watch">Watch</option>
+      <option value="skip">Skip</option>
+    </select>
+  </label>
   <label class="check"><input id="watchonly" type="checkbox"> Watchlist only</label>
   <label class="check"><input id="earlyonly" type="checkbox"> Beyond watchlist</label>
   <span class="count" id="count"></span>
@@ -64,10 +73,9 @@
         <th data-sort="name">Protocol</th>
         <th data-sort="category">Category</th>
         <th data-sort="tvl_usd" class="num">TVL</th>
-        <th data-sort="change_7d" class="num">7d</th>
-        <th data-sort="age_days" class="num">Age</th>
+        <th data-sort="token_odds" class="num">Token odds</th>
         <th data-sort="implied_value_usd" class="num sorted">Implied value</th>
-        <th data-sort="conviction" class="num">Conviction</th>
+        <th data-sort="verdict">Verdict</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -76,6 +84,12 @@
 
   <aside class="detail" id="detail" aria-live="polite"></aside>
 </main>
+
+<section class="live">
+  <h2>All 758 protocols, accounted for</h2>
+  <p class="live-note">Every protocol in the snapshot sits in exactly one lane. Only the ranked lane is scored above; the rest is shown so nothing quietly disappears.</p>
+  <div class="lane-grid" id="lanes"></div>
+</section>
 
 <section class="live">
   <h2>Already trading — the peer set, kept apart</h2>

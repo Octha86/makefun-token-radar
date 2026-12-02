@@ -3,7 +3,7 @@
   'use strict';
   var R = window.RADAR;
   var rows = R.rows.slice();
-  var state = { q: '', cat: '', chain: '', mintvl: 0, watch: false, early: false, sort: 'rank', dir: 1, selected: rows[0] && rows[0].slug };
+  var state = { q: '', cat: '', chain: '', mintvl: 0, verdict: '', watch: false, early: false, sort: 'rank', dir: 1, selected: rows[0] && rows[0].slug };
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) {
@@ -35,7 +35,28 @@
     stat(R.early_size, 'beyond the watchlist') +
     stat(money(R.total_implied_usd), 'total implied value');
   function stat(v, label) { return '<div class="stat"><b>' + esc(v) + '</b><span>' + esc(label) + '</span></div>'; }
-  $('modeltag').textContent = R.model_version + ' · global peer ' + R.global_peer_multiple + '× TVL';
+  $('modeltag').textContent = R.model_version;
+  var V = R.validation;
+  $('validation').textContent =
+    'value median fold-error ×' + V.value_fold_error + ' held out (flat multiple ×' +
+    V.value_flat_fold_error + ', n=' + V.value_train_n + '); odds Brier ' + V.odds_brier +
+    ' vs base-rate ' + V.odds_base_brier + ' (n=' + V.odds_train_n + ').';
+
+  // Integrity strip: recomputed live from the shipped data, not asserted.
+  var monotonic = rows.every(function (r, i) { return i === 0 || r.implied_value_usd <= rows[i - 1].implied_value_usd; });
+  var laneTotal = R.lanes.reduce(function (sum, l) { return sum + l.count; }, 0);
+  var checks = [
+    ['watchlist', R.watchlist_on_board + '/' + R.watchlist_size, R.watchlist_on_board === R.watchlist_size],
+    ['board rows', String(rows.length), rows.length >= 100],
+    ['ranks 1..N, value non-increasing', monotonic ? 'yes' : 'NO', monotonic],
+    ['lanes sum to universe', laneTotal + '/' + R.universe, laneTotal === R.universe],
+    ['value fold-error', '×' + V.value_fold_error + ' vs flat ×' + V.value_flat_fold_error, V.value_fold_error < V.value_flat_fold_error],
+    ['odds Brier', V.odds_brier + ' vs base ' + V.odds_base_brier, V.odds_brier < V.odds_base_brier],
+  ];
+  $('integrity').innerHTML = '<span class="integrity-label">Integrity</span>' + checks.map(function (c) {
+    return '<span class="check-pill' + (c[2] ? ' ok' : ' bad') + '">' + (c[2] ? '✓ ' : '✗ ') +
+      esc(c[0]) + ' <b>' + esc(c[1]) + '</b></span>';
+  }).join('');
   $('source').textContent = 'Snapshot ' + R.as_of + ' · ' + R.source + ' · ' + R.universe +
     ' protocols scanned, watchlist floor ' + money(R.floor_usd) + '.';
 
@@ -59,6 +80,7 @@
     return rows.filter(function (r) {
       if (state.watch && !r.watchlist) return false;
       if (state.early && r.watchlist) return false;
+      if (state.verdict && r.verdict !== state.verdict) return false;
       if (r.tvl_usd < state.mintvl) return false;
       if (state.cat && (r.category || 'Uncategorised') !== state.cat) return false;
       if (state.chain && r.chains.indexOf(state.chain) === -1) return false;
@@ -90,10 +112,9 @@
           (r.chains.length > 3 ? ' +' + (r.chains.length - 3) : '') + '</div></td>' +
         '<td class="cat">' + esc(r.category || 'Uncategorised') + '</td>' +
         '<td class="num">' + money(r.tvl_usd) + '</td>' +
-        '<td class="num">' + pct(r.change_7d) + '</td>' +
-        '<td class="num">' + ageText(r.age_days) + '</td>' +
+        '<td class="num">' + Math.round(r.token_odds * 100) + '%</td>' +
         '<td class="num value">' + money(r.implied_value_usd) + '</td>' +
-        '<td class="num"><span class="meter"><i style="width:' + r.conviction + '%"></i></span>' + r.conviction + '</td>' +
+        '<td><span class="verdict ' + r.verdict + '">' + r.verdict + '</span></td>' +
         '</tr>';
     }).join('');
     Array.prototype.forEach.call($('rows').querySelectorAll('tr'), function (tr) {
@@ -116,20 +137,30 @@
       '<h2>' + esc(r.name) + '</h2>' +
       '<p class="sub">' + esc(r.category || 'Uncategorised') + ' · listed ' + esc(r.listed_at || 'date unknown') +
         ' (' + ageText(r.age_days) + ' without a token) · conviction ' + r.conviction + '/100</p>' +
-      '<div class="bigvalue"><small>Implied value if it launched today</small>' + money(r.implied_value_usd) + '</div>' +
+      '<div class="bigvalue"><small>Implied value = launch × odds</small>' + money(r.implied_value_usd) + '</div>' +
       '<div class="chips">' + r.chains.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') + '</div>' +
       '<div class="breakdown">' +
         line('TVL (snapshot)', money(r.tvl_usd)) +
-        line('Peer multiple', m.peer_multiple + '× — ' + esc(m.peer_basis)) +
-        line('Scale factor', '×' + m.scale_factor) +
-        line('Momentum (7d ' + (m.growth_reported ? (r.change_7d > 0 ? '+' : '') + r.change_7d.toFixed(1) + '%' : 'not reported') + ')', '×' + m.momentum_factor) +
-        line('Longevity', '×' + m.longevity_factor) +
-        line('Reach (' + r.chains.length + ' chain' + (r.chains.length === 1 ? '' : 's') + ')', '×' + m.reach_factor) +
+        line('7-day change', m.growth_reported ? (r.change_7d > 0 ? '+' : '') + r.change_7d.toFixed(1) + '%' : 'not reported') +
+        line('Fitted launch value', money(r.launch_value_usd)) +
+        line('Fitted token odds', Math.round(r.token_odds * 100) + '%') +
+        line('Category offset (log)', (m.category_offset > 0 ? '+' : '') + m.category_offset) +
+        line('Verdict', '<span class="verdict ' + r.verdict + '">' + r.verdict + '</span> ' + esc(r.verdict_reason)) +
+        line('Plan capital / cash cost', money(r.capital_usd) + ' / ' + money(r.cash_cost_usd)) +
+        line('Plan time / hold', r.plan_hours + ' h / ' + r.hold_days + ' days') +
+        line('Break-even share', r.breakeven_share_bps + ' bp of implied') +
+        line('EV at 0.1bp share', money(r.ev_per_hour_usd) + '/h') +
       '</div>' +
       '<h3>Farm plan</h3><ol class="plan">' +
         r.farm_steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
       '</ol>';
   }
+
+  // Ledger: every snapshot protocol in exactly one lane.
+  $('lanes').innerHTML = R.lanes.map(function (l) {
+    return '<div class="lane-card"><b>' + l.count + '</b><span>' + esc(l.label) + '</span>' +
+      '<p>' + esc(l.note) + '</p></div>';
+  }).join('');
 
   // Live comparators: priced by the market, never ranked with the board.
   $('live').innerHTML = R.live.map(function (p) {
@@ -143,6 +174,7 @@
   $('cat').addEventListener('change', function (e) { state.cat = e.target.value; renderBoard(); });
   $('chain').addEventListener('change', function (e) { state.chain = e.target.value; renderBoard(); });
   $('mintvl').addEventListener('change', function (e) { state.mintvl = Number(e.target.value); renderBoard(); });
+  $('verdict').addEventListener('change', function (e) { state.verdict = e.target.value; renderBoard(); });
   $('watchonly').addEventListener('change', function (e) { state.watch = e.target.checked; renderBoard(); });
   $('earlyonly').addEventListener('change', function (e) { state.early = e.target.checked; renderBoard(); });
   Array.prototype.forEach.call(document.querySelectorAll('th[data-sort]'), function (th) {
@@ -166,6 +198,7 @@
     if (params.get('cat')) { state.cat = params.get('cat'); $('cat').value = state.cat; }
     if (params.get('chain')) { state.chain = params.get('chain'); $('chain').value = state.chain; }
     if (params.get('watch')) { state.watch = true; $('watchonly').checked = true; }
+    if (params.get('verdict')) { state.verdict = params.get('verdict'); $('verdict').value = state.verdict; }
     if (params.get('early')) { state.early = true; $('earlyonly').checked = true; }
     var slug = params.get('select');
     if (slug && rows.some(function (r) { return r.slug === slug; })) {
