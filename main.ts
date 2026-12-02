@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  MODEL_VERSION, boardProblem, buildBoard, liveComparators, parseSnapshot, peerTable,
+  MODEL_VERSION, boardProblem, buildBoard, fitModels, lanes, liveComparators, parseSnapshot,
 } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
@@ -34,8 +34,8 @@ if (!existsSync(inputFile)) {
 const outDir = flag('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
 
 const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
-const peers = peerTable(snapshot);
-const board = buildBoard(snapshot, peers);
+const fitted = fitModels(snapshot);
+const board = buildBoard(snapshot, fitted);
 const problem = boardProblem(board, snapshot);
 if (problem) {
   process.stderr.write(`launch radar: board would fail the gate: ${problem}\n`);
@@ -53,7 +53,8 @@ const radar = {
   source: snapshot.source,
   floor_usd: snapshot.floor_usd,
   model_version: MODEL_VERSION,
-  global_peer_multiple: Math.round(peers.global * 10000) / 10000,
+  validation: fitted.validation,
+  lanes: lanes(snapshot, board.length),
   universe: snapshot.protocols.length,
   watchlist_size: snapshot.watchlist.length,
   board_size: board.length,
@@ -99,6 +100,9 @@ writeFileSync(
 process.stdout.write(
   `launch radar: ${snapshot.protocols.length} protocols in snapshot, ${board.length} pre-token rows ranked ` +
     `(${watchCount} watchlist + ${board.length - watchCount} beyond it), ${live.length} live comparators set aside\n` +
-    `launch radar: top of board ${board[0]!.name} at $${board[0]!.implied_value_usd.toLocaleString('en-US')} implied\n` +
+    `launch radar: top of board ${board[0]!.name} at $${board[0]!.implied_value_usd.toLocaleString('en-US')} implied ` +
+    `(launch $${board[0]!.launch_value_usd.toLocaleString('en-US')} x odds ${board[0]!.token_odds})\n` +
+    `launch radar: held-out value fold-error x${fitted.validation.value_fold_error} vs flat x${fitted.validation.value_flat_fold_error}; ` +
+    `odds Brier ${fitted.validation.odds_brier} vs base ${fitted.validation.odds_base_brier}\n` +
     `launch radar: wrote board.json, data.js, dashboard (${dashFiles.length} files), screenshots (${shots.length}) and dossier.json to ${outDir}\n`,
 );
